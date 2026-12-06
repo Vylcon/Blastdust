@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Blastdust 3D</title>
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=11" />
 </head>
 <body>
   <div id="stage">
@@ -30,7 +30,8 @@
       <p class="blink" id="ov-hint">Laden…</p>
     </div>
     <input type="file" id="gpx-file" accept=".gpx,application/gpx+xml" hidden />
-    <div id="rotate"><span class="ricon">↻</span>Draai je telefoon<br><small>Blastdust speel je liggend</small></div>
+    <div id="rotate"><span class="ricon">↻</span><span>Draai je telefoon voor het beste beeld</span></div>
+    <div id="ver">v11</div>
     <div id="touch">
       <div class="tzone">
         <button class="tbtn" id="t-left" aria-label="Steer left">◀</button>
@@ -45,18 +46,24 @@
   </div>
   <script src="assets/map.js"></script>
   <script>
-    window.addEventListener("error", function (e) {
-      if (window.__bdLoaded) return;
+    function bdShowError(msg) {
       var h = document.getElementById("ov-hint");
-      if (h) h.textContent = "Laadfout: " + (e && e.message ? e.message : "onbekend") + " — ververs of update je browser";
+      if (h) h.textContent = "Fout: " + msg;
+    }
+    window.addEventListener("error", function (e) {
+      var m = e && e.message ? e.message : e && e.target && (e.target.src || e.target.href) ? String(e.target.src || e.target.href) : "onbekend";
+      bdShowError(String(m).slice(0, 90));
+    });
+    window.addEventListener("unhandledrejection", function (e) {
+      var r = e && e.reason;
+      bdShowError(String(r && r.message ? r.message : r || "onbekend").slice(0, 90));
     });
     setTimeout(function () {
       if (!window.__bdLoaded) {
-        var h = document.getElementById("ov-hint");
-        if (h) h.textContent = "Laden duurt lang — ververs de pagina (of update Safari/Chrome)";
+        bdShowError("Laden duurt lang — ververs de pagina (of update Chrome)");
       }
     }, 8000);
   </script>
-  <script type="module" src="game.js?v=10"></script>
+  <script type="module" src="game.js?v=11"></script>
 </body>
 </html>

@@ -168,6 +168,13 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
     }
   }
   let renderer;
+  let glWorks = true;
+  try {
+    const glTest = document.createElement("canvas");
+    glWorks = !!(glTest.getContext("webgl2") || glTest.getContext("webgl"));
+  } catch (err) {
+    glWorks = false;
+  }
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1471,9 +1478,24 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
 
   renderGarage();
 
+  if (!glWorks) {
+    ovHint.textContent = "WebGL werkt niet op deze telefoon \u2014 update Chrome/iOS en probeer opnieuw";
+  }
+
   // debug hooks (used by automated smoke tests)
   window.__bdLoaded = true;
   window.BD = {
+    diag() {
+      return {
+        v: "v11",
+        screen: window.innerWidth + "x" + window.innerHeight,
+        dpr: window.devicePixelRatio,
+        gl: glWorks,
+        touch: IS_TOUCH,
+        ua: navigator.userAgent.slice(0, 60),
+        state,
+      };
+    },
     teleport(x, z, angle) {
       car.x = x;
       car.z = z;
