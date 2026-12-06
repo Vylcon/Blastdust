@@ -1,9 +1,9 @@
 // Blastdust 3D — drift racing on the real streets of Houthalen (OSM data)
 // Map data © OpenStreetMap contributors (ODbL). No Google / Street View data used.
 // Car model: kiln (original). Textures: loom (original). Audio: chirp (original).
-import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { Sky } from "three/addons/objects/Sky.js";
+import * as THREE from "./assets/vendor/three.module.js";
+import { GLTFLoader } from "./assets/vendor/GLTFLoader.js";
+import { Sky } from "./assets/vendor/Sky.js";
 
 (() => {
   "use strict";
@@ -1348,7 +1348,13 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if ("ontouchstart" in window || (navigator.maxTouchPoints || 0) > 0) {
+    const touchBar = document.getElementById("touch");
+    if (touchBar) touchBar.classList.add("force");
+  }
 
   renderGarage();
 

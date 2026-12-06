@@ -16,17 +16,16 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: "Courier New", Courier, monospace;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: hidden;
   touch-action: none;
+  overscroll-behavior: none;
 }
 
 #stage {
-  position: relative;
-  width: min(100vw, calc(100vh * 16 / 10));
-  aspect-ratio: 16 / 10;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
 }
 
 #game,
@@ -35,7 +34,59 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+#minimap {
+  position: absolute;
+  right: 10px;
+  top: 58px;
   border-radius: 6px;
+  opacity: 0.85;
+  z-index: 2;
+}
+
+#rotate {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--bg);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 18px;
+  letter-spacing: 2px;
+  text-align: center;
+  padding: 24px;
+}
+
+#rotate .ricon {
+  font-size: 54px;
+  color: var(--accent);
+  animation: rot 1.6s ease-in-out infinite;
+}
+
+#rotate small {
+  opacity: 0.6;
+  letter-spacing: 1px;
+}
+
+@keyframes rot {
+  0%,
+  20% {
+    transform: rotate(0deg);
+  }
+  60%,
+  100% {
+    transform: rotate(90deg);
+  }
+}
+
+@media (pointer: coarse) and (orientation: portrait) {
+  #rotate {
+    display: flex;
+  }
 }
 
 #skid {
@@ -99,13 +150,17 @@ body {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   display: none;
   justify-content: space-between;
   align-items: flex-end;
-  padding: 0 14px;
+  padding: 0 calc(14px + env(safe-area-inset-left, 0px)) 0 calc(14px + env(safe-area-inset-right, 0px));
   pointer-events: none;
   z-index: 5;
+}
+
+#touch.force {
+  display: flex;
 }
 
 .tzone {
@@ -116,8 +171,9 @@ body {
 }
 
 .tbtn {
-  width: 66px;
-  height: 66px;
+  width: 74px;
+  height: 74px;
+  opacity: 0.92;
   border-radius: 50%;
   border: 2px solid rgba(232, 236, 244, 0.45);
   background: rgba(10, 14, 20, 0.45);

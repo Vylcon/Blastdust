@@ -2,17 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Blastdust 3D</title>
   <link rel="stylesheet" href="style.css" />
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-      }
-    }
-  </script>
 </head>
 <body>
   <div id="stage">
@@ -35,6 +30,7 @@
       <p class="blink" id="ov-hint">Press ENTER to start</p>
     </div>
     <input type="file" id="gpx-file" accept=".gpx,application/gpx+xml" hidden />
+    <div id="rotate"><span class="ricon">↻</span>Draai je telefoon<br><small>Blastdust speel je liggend</small></div>
     <div id="touch">
       <div class="tzone">
         <button class="tbtn" id="t-left" aria-label="Steer left">◀</button>
