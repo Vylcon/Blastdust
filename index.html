@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Blastdust — Houthalen drifter</title>
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="hud">
+  <div id="speed">0<span> km/u</span></div>
+  <div id="street"></div>
+</div>
+
+<div id="touch">
+  <div class="tside left">
+    <div class="tbtn" id="t-left">◀</div>
+    <div class="tbtn" id="t-right">▶</div>
+  </div>
+  <div class="tside right">
+    <div class="tbtn small" id="t-brake">BRAKE</div>
+    <div class="tbtn accent" id="t-drift">DRIFT</div>
+    <div class="tbtn big" id="t-gas">GAS</div>
+  </div>
+</div>
+
+<div id="rotate">↔ Draai je toestel voor meer zicht — je kan ook zo rijden</div>
+
+<div id="overlay">
+  <div id="panel">
+    <h1>BLASTDUST</h1>
+    <p class="sub">Drift en race door de echte straten van Houthalen</p>
+    <div id="loadmsg">Wereld laden…</div>
+    <button id="start" disabled>START</button>
+    <p class="hint">Links/onder: sturen &nbsp;•&nbsp; rechts: GAS, DRIFT, BRAKE</p>
+    <div id="err"></div>
+    <div id="ver">v1</div>
+  </div>
+</div>
+
+<script>
+window.addEventListener('error', function (e) {
+  var el = document.getElementById('err');
+  if (el) el.textContent = 'Fout: ' + (e.message || e.type);
+});
+window.addEventListener('unhandledrejection', function (e) {
+  var el = document.getElementById('err');
+  if (el) el.textContent = 'Fout: ' + ((e.reason && e.reason.message) || e.reason);
+});
+</script>
+<script type="module" src="game.js?v=1"></script>
+</body>
+</html>
