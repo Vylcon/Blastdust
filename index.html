@@ -35,6 +35,17 @@
       <p class="blink" id="ov-hint">Press ENTER to start</p>
     </div>
     <input type="file" id="gpx-file" accept=".gpx,application/gpx+xml" hidden />
+    <div id="touch">
+      <div class="tzone">
+        <button class="tbtn" id="t-left" aria-label="Steer left">◀</button>
+        <button class="tbtn" id="t-right" aria-label="Steer right">▶</button>
+      </div>
+      <div class="tzone">
+        <button class="tbtn tsmall" id="t-hand" aria-label="Handbrake">DRIFT</button>
+        <button class="tbtn" id="t-brake" aria-label="Brake">▼</button>
+        <button class="tbtn tgas" id="t-gas" aria-label="Throttle">▲</button>
+      </div>
+    </div>
   </div>
   <script src="assets/map.js"></script>
   <script type="module" src="game.js"></script>

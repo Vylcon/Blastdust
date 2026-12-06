@@ -39,7 +39,9 @@ The look is built on techniques ported from [LibreCorsa](https://github.com/libr
 | Pick mode | 1 - 3 |
 | Buy upgrades (garage) | Q / E / T |
 | Load GPX route (garage) | G |
-| Start | Enter |
+| Start | Enter / START-knop (touch) |
+
+On a phone the on-screen buttons appear automatically: ◀ ▶ steer (left), ▲ throttle, ▼ brake, DRIFT handbrake (right). The garage is fully tappable.
 
 ## Play
 

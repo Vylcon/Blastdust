@@ -90,6 +90,70 @@ body {
   display: none;
 }
 
+#overlay.clear {
+  background: rgba(5, 7, 12, 0.3);
+  pointer-events: none;
+}
+
+#touch {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  display: none;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 14px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.tzone {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  pointer-events: auto;
+}
+
+.tbtn {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  border: 2px solid rgba(232, 236, 244, 0.45);
+  background: rgba(10, 14, 20, 0.45);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 24px;
+  line-height: 1;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tbtn.tsmall {
+  width: auto;
+  height: 46px;
+  border-radius: 23px;
+  padding: 0 16px;
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+
+.tbtn.tgas {
+  background: rgba(255, 139, 61, 0.4);
+}
+
+.tbtn:active {
+  background: rgba(255, 139, 61, 0.55);
+}
+
+@media (pointer: coarse) {
+  #touch {
+    display: flex;
+  }
+}
+
 #ov-title {
   font-size: clamp(28px, 6vw, 56px);
   letter-spacing: 8px;
@@ -184,6 +248,39 @@ body {
 .garage-gpx {
   font-size: clamp(10px, 1.6vw, 13px);
   opacity: 0.75;
+}
+
+.tlink {
+  cursor: pointer;
+  padding: 3px 10px;
+  display: inline-block;
+}
+
+.tlink.sel {
+  color: var(--accent);
+}
+
+.garage-car .tlink {
+  font-size: clamp(16px, 3vw, 24px);
+  margin: 0 8px;
+}
+
+.tstart {
+  margin-top: 14px;
+  font-family: inherit;
+  font-size: clamp(14px, 2.6vw, 20px);
+  letter-spacing: 3px;
+  color: #0b0e14;
+  background: var(--accent);
+  border: none;
+  border-radius: 8px;
+  padding: 10px 36px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(255, 139, 61, 0.4);
+}
+
+.tstart:active {
+  transform: scale(0.97);
 }
 
 .blink {

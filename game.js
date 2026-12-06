@@ -796,6 +796,8 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
     cpIndex = 0;
     countdown = 3.6;
     state = S.COUNTDOWN;
+    overlay.classList.remove("hidden");
+    overlay.classList.add("clear");
     if (audioReady) {
       SFX.menu.pause();
     }
@@ -806,6 +808,8 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
   }
   function backToGarage() {
     state = S.GARAGE;
+    overlay.classList.remove("hidden");
+    overlay.classList.remove("clear");
     modeIndex = MODES.indexOf(mode);
     if (audioReady) {
       SFX.engine.volume = 0;
@@ -816,6 +820,8 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
   }
   function finishRace() {
     state = S.FINISHED;
+    overlay.classList.remove("hidden");
+    overlay.classList.remove("clear");
     if (audioReady) {
       SFX.engine.volume = 0;
       SFX.skid.volume = 0;
@@ -866,14 +872,16 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
       const lvl = upg[d.key];
       const cost = upgCost(lvl);
       const can = lvl < UPG_MAX && coinsBank >= cost;
-      return `<div class="upg"><b>[${d.k}] ${d.label}</b> ${"■".repeat(lvl)}${"□".repeat(UPG_MAX - lvl)} ${
+      return `<div class="upg"><span class="tlink" data-act="upg-${d.k}"><b>[${d.k}] ${d.label}</b> ${"■".repeat(lvl)}${"□".repeat(UPG_MAX - lvl)}</span> ${
         lvl < UPG_MAX ? `<span class="${can ? "afford" : "cost"}">${cost} c</span>` : "<span class='max'>MAX</span>"
       }</div>`;
     }).join("");
-    const modeHtml = MODES.map((m, i) => `${i === modeIndex ? "▸" : "&nbsp;&nbsp;"}[${i + 1}] ${m.label}`).join("<br>");
+    const modeHtml = MODES.map(
+      (m, i) => `<span class="tlink ${i === modeIndex ? "sel" : ""}" data-act="mode-${i + 1}">${i === modeIndex ? "▸" : "&nbsp;&nbsp;"}[${i + 1}] ${m.label}</span>`
+    ).join("<br>");
     ovTitle.textContent = "BLASTDUST";
     ovBody.innerHTML = `
-      <div class="garage-car"><span class="swatch" style="background:${c.hex}"></span><b class="car">${c.name}</b> — ${c.blurb}</div>
+      <div class="garage-car"><span class="tlink" data-act="car-prev">◀</span><span class="swatch" style="background:${c.hex}"></span><b class="car">${c.name}</b> — ${c.blurb}<span class="tlink" data-act="car-next">▶</span></div>
       <div class="garage-stats">
         <div>Power ${statBar(st.power * 34, 520)}</div>
         <div>Top speed ${statBar(st.top * 10, 560)}</div>
@@ -883,10 +891,35 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
       <div class="garage-modes">${modeHtml}</div>
       <div class="garage-upg">${upgHtml}</div>
       <div class="garage-bank">Coins: <span class="car">${coinsBank}</span> · Best drift <span class="car">${bestDrift}</span> · Best race <span class="car">${bestRace ? fmtTime(bestRace) : "—"}</span></div>
-      <div class="garage-gpx">GPX track for Street Race: press <b>G</b>${gpxCourse ? " (loaded ✓)" : ""}</div>`;
+      <div class="garage-gpx"><span class="tlink" data-act="gpx">GPX track for Street Race${gpxCourse ? " (loaded ✓)" : ""}</span></div>
+      <button class="tstart" data-act="start">START ▶</button>`;
     ovHint.textContent = "← → car · 1/2/3 mode · Q/E/T upgrade · ENTER drive";
     saveProgress();
   }
+
+  ovBody.addEventListener("click", (e) => {
+    const t = e.target;
+    const act = t && t.getAttribute ? t.getAttribute("data-act") : null;
+    if (!act || state !== S.GARAGE) return;
+    initAudio();
+    if (act === "start") {
+      sfx("click", 0.8);
+      startRace();
+    } else if (act === "car-prev") {
+      garageKey("arrowleft");
+    } else if (act === "car-next") {
+      garageKey("arrowright");
+    } else if (act.startsWith("mode-")) {
+      garageKey(act.slice(5));
+    } else if (act.startsWith("upg-")) {
+      garageKey(act.slice(4).toLowerCase());
+    } else if (act === "gpx") {
+      garageKey("g");
+    }
+  });
+  window.addEventListener("pointerdown", () => {
+    if (state === S.FINISHED) backToGarage();
+  });
 
   function garageKey(k) {
     if (k === "arrowleft") {
@@ -1007,6 +1040,34 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
     keys[e.key.toLowerCase()] = false;
   });
   window.addEventListener("pointerdown", initAudio, { once: true });
+  window.addEventListener(
+    "touchmove",
+    (e) => e.preventDefault(),
+    { passive: false }
+  );
+
+  const TOUCH_KEYS = { "t-left": "arrowleft", "t-right": "arrowright", "t-gas": "arrowup", "t-brake": "arrowdown", "t-hand": " " };
+  for (const [id, k] of Object.entries(TOUCH_KEYS)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.addEventListener(
+      "pointerdown",
+      (e) => {
+        e.preventDefault();
+        initAudio();
+        keys[k] = true;
+      },
+      { passive: false }
+    );
+    const off = (e) => {
+      e.preventDefault();
+      keys[k] = false;
+    };
+    el.addEventListener("pointerup", off);
+    el.addEventListener("pointercancel", off);
+    el.addEventListener("pointerleave", off);
+    el.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
 
   // ---------------------------------------------------------------- physics
   function physics(dt) {
@@ -1258,6 +1319,8 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
       if (countdown <= 0) {
         state = S.PLAYING;
         sfx("go", 0.9);
+        overlay.classList.add("hidden");
+        overlay.classList.remove("clear");
         ovTitle.textContent = "";
       } else {
         ovTitle.textContent = String(cur);
