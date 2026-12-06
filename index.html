@@ -27,7 +27,7 @@
     <div id="overlay">
       <h1 id="ov-title">BLASTDUST</h1>
       <div id="ov-body"></div>
-      <p class="blink" id="ov-hint">Press ENTER to start</p>
+      <p class="blink" id="ov-hint">Laden…</p>
     </div>
     <input type="file" id="gpx-file" accept=".gpx,application/gpx+xml" hidden />
     <div id="rotate"><span class="ricon">↻</span>Draai je telefoon<br><small>Blastdust speel je liggend</small></div>
@@ -44,6 +44,19 @@
     </div>
   </div>
   <script src="assets/map.js"></script>
-  <script type="module" src="game.js"></script>
+  <script>
+    window.addEventListener("error", function (e) {
+      if (window.__bdLoaded) return;
+      var h = document.getElementById("ov-hint");
+      if (h) h.textContent = "Laadfout: " + (e && e.message ? e.message : "onbekend") + " — ververs of update je browser";
+    });
+    setTimeout(function () {
+      if (!window.__bdLoaded) {
+        var h = document.getElementById("ov-hint");
+        if (h) h.textContent = "Laden duurt lang — ververs de pagina (of update Safari/Chrome)";
+      }
+    }, 8000);
+  </script>
+  <script type="module" src="game.js?v=9"></script>
 </body>
 </html>

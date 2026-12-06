@@ -776,10 +776,23 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
   let modeIndex = 1;
   let mode = MODES[modeIndex];
   let course = [];
-  let coinsBank = Number(localStorage.getItem("bd-coins") || 0);
-  let upg = JSON.parse(localStorage.getItem("bd-upg") || '{"power":0,"grip":0,"tires":0}');
-  let bestRace = Number(localStorage.getItem("bd-best") || 0);
-  let bestDrift = Number(localStorage.getItem("bd-drift") || 0);
+  function lsGet(k, d) {
+    try {
+      const v = localStorage.getItem(k);
+      return v === null || v === undefined ? d : v;
+    } catch (err) {
+      return d;
+    }
+  }
+  function lsSet(k, v) {
+    try {
+      localStorage.setItem(k, v);
+    } catch (err) {}
+  }
+  let coinsBank = Number(lsGet("bd-coins", 0));
+  let upg = JSON.parse(lsGet("bd-upg", '{"power":0,"grip":0,"tires":0}'));
+  let bestRace = Number(lsGet("bd-best", 0));
+  let bestDrift = Number(lsGet("bd-drift", 0));
 
   const car = { x: M.start[0] / PX, z: M.start[1] / PX, angle: 0, vx: 0, vz: 0, speedKmh: 0, latSlip: 0 };
   const keys = {};
@@ -812,9 +825,10 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
     return 150 * Math.pow(2, lvl);
   }
   function saveProgress() {
-    localStorage.setItem("bd-coins", String(coinsBank));
-    localStorage.setItem("bd-upg", JSON.stringify(upg));
+    lsSet("bd-coins", String(coinsBank));
+    lsSet("bd-upg", JSON.stringify(upg));
   }
+  const IS_TOUCH = "ontouchstart" in window || (navigator.maxTouchPoints || 0) > 0;
 
   try {
     new GLTFLoader().load(
@@ -919,7 +933,7 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
         : mode.id === "race"
         ? `Time: <span class="car">${fmtTime(raceTime)}</span>`
         : `Coins: <span class="car">+${sessionCoins}</span> — drift ${score}`) + extra;
-    ovHint.textContent = "Press ENTER for the garage";
+    ovHint.textContent = IS_TOUCH ? "Tik ergens om terug naar de garage te gaan" : "Press ENTER for the garage";
   }
   function totalScore() {
     return driftScore + Math.round(pending * multiplier);
@@ -963,7 +977,9 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
       <div class="garage-bank">Coins: <span class="car">${coinsBank}</span> · Best drift <span class="car">${bestDrift}</span> · Best race <span class="car">${bestRace ? fmtTime(bestRace) : "—"}</span></div>
       <div class="garage-gpx"><span class="tlink" data-act="gpx">GPX track for Street Race${gpxCourse ? " (loaded ✓)" : ""}</span></div>
       <button class="tstart" data-act="start">START ▶</button>`;
-    ovHint.textContent = "← → car · 1/2/3 mode · Q/E/T upgrade · ENTER drive";
+    ovHint.textContent = IS_TOUCH
+      ? "Tik op START om te rijden — tik ◀ ▶ voor een andere auto"
+      : "← → car · 1/2/3 mode · Q/E/T upgrade · ENTER drive";
     saveProgress();
   }
 
@@ -1429,6 +1445,7 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
   renderGarage();
 
   // debug hooks (used by automated smoke tests)
+  window.__bdLoaded = true;
   window.BD = {
     teleport(x, z, angle) {
       car.x = x;
