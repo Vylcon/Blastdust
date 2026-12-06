@@ -3,12 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Blastdust</title>
+  <title>Blastdust 3D</title>
   <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
   <div id="stage">
-    <canvas id="game" width="960" height="600"></canvas>
+    <canvas id="game"></canvas>
+    <canvas id="minimap" width="170" height="120"></canvas>
     <div id="hud">
       <div id="hud-left">
         <span id="hud-speed">0 KM/H</span>
@@ -28,6 +37,6 @@
     <input type="file" id="gpx-file" accept=".gpx,application/gpx+xml" hidden />
   </div>
   <script src="assets/map.js"></script>
-  <script src="game.js"></script>
+  <script type="module" src="game.js"></script>
 </body>
 </html>
