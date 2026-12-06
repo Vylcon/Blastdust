@@ -3,6 +3,7 @@
 // Car model: kiln (original). Textures: loom (original). Audio: chirp (original).
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { Sky } from "three/addons/objects/Sky.js";
 
 (() => {
   "use strict";
@@ -59,12 +60,121 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   }
 
   // ---------------------------------------------------------------- renderer
+  // GT7 tone mapping — ported from LibreCorsa (AGPL-3.0), src/lib/render/gt7-curve.ts
+  // and gt7-tone-mapping.ts. Operator: Polyphony Digital's SIGGRAPH 2025 GT7 Color
+  // Volume Mapping (MIT reference). Blastdust is distributed AGPL-3.0-or-later.
+  const gt7F = (x) => {
+    const s = x.toPrecision(9);
+    return /[.e]/.test(s) ? s : s + ".0";
+  };
+  const GT7_ALPHA = 0.25, GT7_MID = 0.538, GT7_LINSEC = 0.444, GT7_TOE = 1.28;
+  const GT7_PEAK = 2.5, GT7_CORRECTION = 0.4, GT7_INPUT_SCALE = 1.75;
+  const GT7_BLEND = 0.6, GT7_FADE_START = 0.98, GT7_FADE_END = 1.16;
+  const gt7K = (GT7_LINSEC - 1) / (GT7_ALPHA - 1);
+  const GT7_KA = GT7_PEAK * GT7_LINSEC + GT7_PEAK * gt7K;
+  const GT7_KB = -GT7_PEAK * gt7K * Math.exp(GT7_LINSEC / gt7K);
+  const GT7_KC = -1 / (gt7K * GT7_PEAK);
+  const GT7_M1 = 2610 / 16384, GT7_M2 = (2523 / 4096) * 128;
+  const GT7_C1 = 3424 / 4096, GT7_C2 = (2413 / 4096) * 32, GT7_C3 = (2392 / 4096) * 32;
+  const GT7_TARGET_UCS = (() => {
+    const y = Math.max(0, GT7_PEAK) * 0.01;
+    const ym = Math.pow(y, GT7_M1);
+    return Math.pow((GT7_C1 + GT7_C2 * ym) / (1 + GT7_C3 * ym), GT7_M2);
+  })();
+  const gt7Mat = (m) => `mat3(${[m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]].map(gt7F).join(", ")})`;
+  const GT7_GLSL = `
+const float GT7_PEAK_FB = ${gt7F(GT7_PEAK)};
+const float GT7_SDR_CORRECTION = ${gt7F(GT7_CORRECTION)};
+const float GT7_INPUT_SCALE = ${gt7F(GT7_INPUT_SCALE)};
+const float GT7_MID_POINT = ${gt7F(GT7_MID)};
+const float GT7_LINEAR_LIMIT = ${gt7F(GT7_LINSEC)};
+const float GT7_TOE_STRENGTH = ${gt7F(GT7_TOE)};
+const float GT7_KA = ${gt7F(GT7_KA)};
+const float GT7_KB = ${gt7F(GT7_KB)};
+const float GT7_KC = ${gt7F(GT7_KC)};
+const float GT7_TARGET_UCS = ${gt7F(GT7_TARGET_UCS)};
+const float GT7_BLEND_RATIO = ${gt7F(GT7_BLEND)};
+const float GT7_FADE_START = ${gt7F(GT7_FADE_START)};
+const float GT7_FADE_END = ${gt7F(GT7_FADE_END)};
+const float GT7_PQ_M1 = ${gt7F(GT7_M1)};
+const float GT7_PQ_M2 = ${gt7F(GT7_M2)};
+const float GT7_PQ_INV_M1 = ${gt7F(1 / GT7_M1)};
+const float GT7_PQ_INV_M2 = ${gt7F(1 / GT7_M2)};
+const float GT7_PQ_C1 = ${gt7F(GT7_C1)};
+const float GT7_PQ_C2 = ${gt7F(GT7_C2)};
+const float GT7_PQ_C3 = ${gt7F(GT7_C3)};
+const float GT7_FB_TO_PQ = 0.01;
+const float GT7_PQ_TO_FB = 100.0;
+const mat3 GT7_REC709_TO_REC2020 = ${gt7Mat([0.627404, 0.329282, 0.0433136, 0.069097, 0.91954, 0.0113612, 0.0163916, 0.0880132, 0.895595])};
+const mat3 GT7_REC2020_TO_REC709 = ${gt7Mat([1.660491, -0.5876411, -0.0728499, -0.1245505, 1.1328999, -0.0083494, -0.0181508, -0.1005789, 1.1187297])};
+const mat3 GT7_REC2020_TO_LMS = ${gt7Mat([1688 / 4096, 2146 / 4096, 262 / 4096, 683 / 4096, 2951 / 4096, 462 / 4096, 99 / 4096, 309 / 4096, 3688 / 4096])};
+const mat3 GT7_LMS_TO_REC2020 = ${gt7Mat([3.4366066943330793, -2.5064521186562705, 0.0698454243231915, -0.7913295555989289, 1.9836004517922909, -0.192270896193362, -0.0259498996905927, -0.0989137147117265, 1.1248636144023192])};
+vec3 gt7SafePow(vec3 v, float p) {
+  return pow(max(v, vec3(1e-10)), vec3(p)) * step(vec3(1e-10), v);
+}
+vec3 gt7PqEncode(vec3 fb) {
+  vec3 y = max(fb, vec3(0.0)) * GT7_FB_TO_PQ;
+  vec3 ym = gt7SafePow(y, GT7_PQ_M1);
+  return pow((GT7_PQ_C1 + GT7_PQ_C2 * ym) / (1.0 + GT7_PQ_C3 * ym), vec3(GT7_PQ_M2)) * step(vec3(1e-10), y);
+}
+vec2 gt7PqEncode(vec2 fb) {
+  vec2 y = max(fb, vec2(0.0)) * GT7_FB_TO_PQ;
+  vec2 ym = pow(max(y, vec2(1e-10)), vec2(GT7_PQ_M1)) * step(vec2(1e-10), y);
+  return pow((GT7_PQ_C1 + GT7_PQ_C2 * ym) / (1.0 + GT7_PQ_C3 * ym), vec2(GT7_PQ_M2)) * step(vec2(1e-10), y);
+}
+vec3 gt7PqDecode(vec3 n) {
+  vec3 nm = gt7SafePow(n, GT7_PQ_INV_M2);
+  vec3 num = max(nm - GT7_PQ_C1, vec3(0.0));
+  vec3 den = max(GT7_PQ_C2 - GT7_PQ_C3 * nm, vec3(1e-7));
+  return gt7SafePow(num / den, GT7_PQ_INV_M1) * GT7_PQ_TO_FB;
+}
+float gt7EvaluateCurve(float x) {
+  if (x <= 0.0) return 0.0;
+  if (x >= GT7_MID_POINT && x < GT7_LINEAR_LIMIT) return x;
+  if (x < GT7_LINEAR_LIMIT) {
+    float wLinear = smoothstep(0.0, GT7_MID_POINT, x);
+    float toeMapped = (x > 1e-10) ? (GT7_MID_POINT * pow(x / GT7_MID_POINT, GT7_TOE_STRENGTH)) : 0.0;
+    return mix(toeMapped, x, wLinear);
+  }
+  return GT7_KA + GT7_KB * exp(x * GT7_KC);
+}
+vec3 gt7ToneMapSdr(vec3 linearRec709) {
+  vec3 safeIn = max(linearRec709, vec3(0.0));
+  vec3 rgb2020 = GT7_REC709_TO_REC2020 * (safeIn * GT7_INPUT_SCALE);
+  vec3 lmsP = gt7PqEncode(GT7_REC2020_TO_LMS * rgb2020);
+  float intensity = 0.5 * (lmsP.x + lmsP.y);
+  vec3 skewed = vec3(
+    gt7EvaluateCurve(rgb2020.r),
+    gt7EvaluateCurve(rgb2020.g),
+    gt7EvaluateCurve(rgb2020.b)
+  );
+  vec2 skewedLmP = gt7PqEncode((GT7_REC2020_TO_LMS * skewed).xy);
+  float skewedIntensity = 0.5 * (skewedLmP.x + skewedLmP.y);
+  float chromaScale = 1.0 - smoothstep(GT7_FADE_START, GT7_FADE_END, intensity / GT7_TARGET_UCS);
+  vec3 scaled = GT7_LMS_TO_REC2020 * gt7PqDecode(vec3(skewedIntensity) + chromaScale * (lmsP - vec3(intensity)));
+  vec3 blended = mix(skewed, scaled, GT7_BLEND_RATIO);
+  vec3 out2020 = GT7_SDR_CORRECTION * min(blended, vec3(GT7_PEAK_FB));
+  return clamp(GT7_REC2020_TO_REC709 * out2020, 0.0, 1.0);
+}
+`;
+  {
+    const stub = "vec3 CustomToneMapping( vec3 color ) { return color; }";
+    const chunk = THREE.ShaderChunk.tonemapping_pars_fragment;
+    if (!chunk.includes("gt7ToneMapSdr") && chunk.includes(stub)) {
+      THREE.ShaderChunk.tonemapping_pars_fragment = chunk.replace(
+        stub,
+        `${GT7_GLSL}\nvec3 CustomToneMapping( vec3 color ) { return gt7ToneMapSdr( color * toneMappingExposure ); }`
+      );
+    }
+  }
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.CustomToneMapping;
+    renderer.toneMappingExposure = 1.0;
   } catch (err) {
     renderer = {
       domElement: canvas,
@@ -76,22 +186,62 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   }
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x9db8d6);
-  scene.fog = new THREE.Fog(0x9db8d6, 260, 900);
 
+  // Golden-hour lighting — calibrated values from LibreCorsa (AGPL-3.0),
+  // src/lib/render/golden-hour-environment.ts (sun 14 deg / 127 deg, turbidity 2.8).
+  scene.fog = new THREE.FogExp2(0xe8c6a0, 0.00035);
   const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 2200);
+  const sunDir = new THREE.Vector3().setFromSphericalCoords(
+    1,
+    THREE.MathUtils.degToRad(90 - 14),
+    THREE.MathUtils.degToRad(127)
+  );
+  const sky = new Sky();
+  const skyU = sky.material.uniforms;
+  skyU.turbidity.value = 2.8;
+  skyU.rayleigh.value = 1.8;
+  skyU.mieCoefficient.value = 0.005;
+  skyU.mieDirectionalG.value = 0.8;
+  skyU.sunPosition.value.copy(sunDir);
+  sky.material.fog = false;
+  sky.material.fragmentShader =
+    "uniform float skyRadianceScale;\n" +
+    sky.material.fragmentShader
+      .replace(
+        "L0 += ( vSunE * 19000.0 * Fex ) * sundisk;",
+        "L0 += min( vSunE * 19000.0 * Fex, 50000.0 ) * sundisk;"
+      )
+      .replace(
+        "gl_FragColor = vec4( retColor, 1.0 );",
+        "gl_FragColor = vec4( retColor * skyRadianceScale, 1.0 );"
+      );
+  sky.material.uniforms.skyRadianceScale = { value: 0.15 };
+  sky.scale.setScalar(4500);
+  scene.add(sky);
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const skyScene = new THREE.Scene();
+    skyScene.add(sky);
+    const env = pmrem.fromScene(skyScene);
+    scene.environment = env.texture;
+    skyScene.remove(sky);
+    pmrem.dispose();
+  } catch (err) {
+    scene.background = new THREE.Color(0xe8c6a0);
+  }
 
-  const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x6f7a5c, 0.95);
-  scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff3dd, 1.5);
+  scene.add(new THREE.HemisphereLight(0xc4d8ee, 0x6b6a3a, 0.13));
+  const sun = new THREE.DirectionalLight(0xffebd6, 5.0);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 420;
   sun.shadow.camera.left = -110;
   sun.shadow.camera.right = 110;
   sun.shadow.camera.top = 110;
   sun.shadow.camera.bottom = -110;
-  sun.shadow.camera.far = 420;
-  sun.shadow.bias = -0.0006;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.radius = 4;
   scene.add(sun);
   scene.add(sun.target);
 
@@ -176,7 +326,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   // ---------------------------------------------------------------- world
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(9000, 9000),
-    new THREE.MeshLambertMaterial({ map: grassTex })
+    new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1, metalness: 0 })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.set((mapMin[0] + mapMax[0]) / 2, -0.02, (mapMin[1] + mapMax[1]) / 2);
@@ -184,7 +334,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   scene.add(ground);
 
   const roadGeos = [], lineGeos = [];
-  const roadColor = new THREE.Color(0.85, 0.85, 0.85);
+  const roadColor = new THREE.Color(0.5, 0.5, 0.52);
   const lineColor = new THREE.Color(1, 1, 0.65);
   for (const r of ROADS) {
     for (let i = 0; i < r.p.length - 1; i++) {
@@ -192,7 +342,10 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
       lineGeos.push(quad(r.p[i], r.p[i + 1], 0.35, 0.045, 3, lineColor));
     }
   }
-  const roadMesh = new THREE.Mesh(mergeGeoms(roadGeos), new THREE.MeshLambertMaterial({ map: asphaltTex, vertexColors: true }));
+  const roadMesh = new THREE.Mesh(
+    mergeGeoms(roadGeos),
+    new THREE.MeshStandardMaterial({ map: asphaltTex, vertexColors: true, roughness: 0.93, metalness: 0 })
+  );
   roadMesh.receiveShadow = true;
   scene.add(roadMesh);
   scene.add(new THREE.Mesh(mergeGeoms(lineGeos), new THREE.MeshBasicMaterial({ vertexColors: true })));
@@ -224,7 +377,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     geo.setAttribute("uv", new THREE.BufferAttribute(uvAttr, 2));
     bGeos.push(geo);
   }
-  const cityMesh = new THREE.Mesh(mergeGeoms(bGeos), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const cityMesh = new THREE.Mesh(mergeGeoms(bGeos), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }));
   cityMesh.castShadow = true;
   cityMesh.receiveShadow = true;
   scene.add(cityMesh);
@@ -278,6 +431,129 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     return qx * qx + qz * qz;
   }
 
+  // ---------------------------------------------------------------- trees
+  function buildTreeGeometry() {
+    const trunk = new THREE.CylinderGeometry(0.14, 0.2, 1.6, 5);
+    trunk.translate(0, 0.8, 0);
+    const c1 = new THREE.ConeGeometry(1.5, 2.6, 7);
+    c1.translate(0, 2.6, 0);
+    const c2 = new THREE.ConeGeometry(1.05, 2.0, 7);
+    c2.translate(0, 4.0, 0);
+    const parts = [[trunk, new THREE.Color(0x5e4326)], [c1, new THREE.Color(0x3d7a3a)], [c2, new THREE.Color(0x4f9440)]];
+    const pos = [], norm = [], col = [], idx = [];
+    let off = 0;
+    for (const [g, c] of parts) {
+      const p = g.attributes.position, n = g.attributes.normal;
+      for (let i = 0; i < p.count; i++) {
+        pos.push(p.getX(i), p.getY(i), p.getZ(i));
+        norm.push(n.getX(i), n.getY(i), n.getZ(i));
+        col.push(c.r, c.g, c.b);
+      }
+      const gi = g.index;
+      for (let i = 0; i < gi.count; i++) idx.push(gi.getX(i) + off);
+      off += p.count;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(norm, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    return geo;
+  }
+  const treeSpots = [];
+  {
+    let seedI = 0;
+    const rnd = () => hash(++seedI * 3.7);
+    for (const r of ROADS) {
+      for (let i = 0; i < r.p.length - 1; i++) {
+        const a = r.p[i], b = r.p[i + 1];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const dir = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+        for (let d = rnd() * 16; d < len; d += 16) {
+          const side = rnd() > 0.5 ? 1 : -1;
+          const off = r.w / 2 + 2.5 + rnd() * 5.5;
+          const x = a[0] + dir[0] * d - dir[1] * off * side;
+          const z = a[1] + dir[1] * d + dir[0] * off * side;
+          if (inBuilding(x, z) || onRoadAt(x, z) || treeSpots.length >= 900) continue;
+          treeSpots.push([x, z, rnd()]);
+        }
+      }
+    }
+  }
+  const treeMesh = new THREE.InstancedMesh(
+    buildTreeGeometry(),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }),
+    Math.max(1, treeSpots.length)
+  );
+  {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const s = new THREE.Vector3();
+    const tint = new THREE.Color();
+    const treeUp = new THREE.Vector3(0, 1, 0);
+    treeSpots.forEach(([x, z, rv], i) => {
+      q.setFromAxisAngle(treeUp, rv * Math.PI * 2);
+      const sc = 0.8 + rv * 0.9;
+      s.set(sc, sc, sc);
+      m.compose(new THREE.Vector3(x, 0, z), q, s);
+      treeMesh.setMatrixAt(i, m);
+      treeMesh.setColorAt(i, tint.setScalar(0.82 + rv * 0.36));
+    });
+    treeMesh.castShadow = true;
+    treeMesh.instanceMatrix.needsUpdate = true;
+  }
+  scene.add(treeMesh);
+
+  // ---------------------------------------------------------------- smoke
+  const SMOKE_MAX = 44;
+  const smokeTexData = new Uint8Array(64 * 64 * 4);
+  for (let y = 0; y < 64; y++) {
+    for (let x = 0; x < 64; x++) {
+      const dx = (x - 31.5) / 31.5, dy = (y - 31.5) / 31.5;
+      const d = Math.max(0, 1 - Math.hypot(dx, dy));
+      const o = (y * 64 + x) * 4;
+      smokeTexData[o] = smokeTexData[o + 1] = smokeTexData[o + 2] = 235;
+      smokeTexData[o + 3] = Math.round(d * d * 255);
+    }
+  }
+  const smokeTex = new THREE.DataTexture(smokeTexData, 64, 64);
+  smokeTex.needsUpdate = true;
+  const smokeMat = new THREE.SpriteMaterial({ map: smokeTex, transparent: true, opacity: 0, depthWrite: false, color: 0xcfd2d6 });
+  const smokePool = [];
+  for (let i = 0; i < SMOKE_MAX; i++) {
+    const sp = new THREE.Sprite(smokeMat.clone());
+    sp.visible = false;
+    scene.add(sp);
+    smokePool.push({ sp, life: 0, vx: 0, vz: 0 });
+  }
+  let smokeHead = 0;
+  function spawnSmoke(x, z) {
+    const p = smokePool[smokeHead];
+    smokeHead = (smokeHead + 1) % SMOKE_MAX;
+    p.life = 1;
+    p.vx = (Math.random() - 0.5) * 1.4;
+    p.vz = (Math.random() - 0.5) * 1.4;
+    p.sp.position.set(x, 0.35, z);
+    p.sp.scale.set(1.1, 1.1, 1);
+    p.sp.visible = true;
+  }
+  function updateSmoke(dt) {
+    for (const p of smokePool) {
+      if (p.life <= 0) continue;
+      p.life -= dt / 1.15;
+      if (p.life <= 0) {
+        p.sp.visible = false;
+        continue;
+      }
+      p.sp.position.x += p.vx * dt;
+      p.sp.position.z += p.vz * dt;
+      p.sp.position.y += dt * 1.1;
+      const grow = 1.1 + (1 - p.life) * 2.6;
+      p.sp.scale.set(grow, grow, 1);
+      p.sp.material.opacity = 0.42 * Math.pow(p.life, 1.4);
+    }
+  }
+
   // ---------------------------------------------------------------- coins
   const coinGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.12, 16);
   coinGeo.rotateX(Math.PI / 2);
@@ -314,7 +590,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   skidGeo.rotateX(-Math.PI / 2);
   const skidMesh = new THREE.InstancedMesh(
     skidGeo,
-    new THREE.MeshBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.42, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0x121212, transparent: true, opacity: 0.5, depthWrite: false }),
     SKID_MAX
   );
   skidMesh.frustumCulled = false;
@@ -373,14 +649,17 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   }
   function buildFallbackCar() {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.55, 4.2), new THREE.MeshLambertMaterial({ color: PAINT }));
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(1.86, 0.55, 4.2),
+      new THREE.MeshStandardMaterial({ color: PAINT, metalness: 0.55, roughness: 0.38 })
+    );
     body.position.y = 0.55;
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.45, 1.9), new THREE.MeshLambertMaterial({ color: 0x22262b }));
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.45, 1.9), new THREE.MeshStandardMaterial({ color: 0x22262b, metalness: 0.2, roughness: 0.25 }));
     cabin.position.set(0, 1.02, -0.25);
     g.add(body, cabin);
     const wg = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 12);
     wg.rotateZ(Math.PI / 2);
-    const wm = new THREE.MeshLambertMaterial({ color: 0x14161a });
+    const wm = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.85 });
     for (const [wx, wz] of [[-0.93, 1.4], [0.93, 1.4], [-0.93, -1.4], [0.93, -1.4]]) {
       const w = new THREE.Mesh(wg, wm);
       w.position.set(wx, 0.33, wz);
@@ -433,7 +712,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   let bestRace = Number(localStorage.getItem("bd-best") || 0);
   let bestDrift = Number(localStorage.getItem("bd-drift") || 0);
 
-  const car = { x: M.start[0] / PX, z: M.start[1] / PX, angle: 0, vx: 0, vz: 0, speedKmh: 0 };
+  const car = { x: M.start[0] / PX, z: M.start[1] / PX, angle: 0, vx: 0, vz: 0, speedKmh: 0, latSlip: 0 };
   const keys = {};
   let lap = 1;
   let lapTime = 0;
@@ -448,6 +727,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   let crashCooldown = 0;
   let shake = 0;
   let skidAcc = 0;
+  let smokeAcc = 0;
   let gpxCourse = null;
 
   function carStats() {
@@ -758,6 +1038,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
     car.vx = fx * vF + rx * vR;
     car.vz = fz * vF + rz * vR;
+    car.latSlip = vR;
 
     const nx = car.x + car.vx * dt;
     const nz = car.z + car.vz * dt;
@@ -787,11 +1068,17 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
       multiplier = Math.min(5, 1 + Math.floor(pending / 1200));
       driftIdle = 0;
       skidAcc += speed * dt;
+      const bx = car.x - fx * 1.4, bz = car.z - fz * 1.4;
       if (skidAcc > 1.1) {
         skidAcc = 0;
-        const bx = car.x - fx * 1.4, bz = car.z - fz * 1.4;
         addSkid(bx + rx * 0.93, bz + rz * 0.93, car.angle);
         addSkid(bx - rx * 0.93, bz - rz * 0.93, car.angle);
+      }
+      smokeAcc += dt;
+      if (smokeAcc > 0.09) {
+        smokeAcc = 0;
+        spawnSmoke(bx + rx * 0.93, bz + rz * 0.93);
+        spawnSmoke(bx - rx * 0.93, bz - rz * 0.93);
       }
     } else if (pending > 0) {
       driftIdle += dt;
@@ -866,6 +1153,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   // ---------------------------------------------------------------- camera
   const camPos = new THREE.Vector3(0, 6, -12);
   const camTgt = new THREE.Vector3();
+  let camRoll = 0;
   function updateCamera(dt) {
     const fx = Math.cos(car.angle), fz = Math.sin(car.angle);
     if (state === S.COUNTDOWN) {
@@ -874,6 +1162,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
       camera.position.lerp(camPos, Math.min(1, dt * 5));
       camTgt.set(car.x, 1, car.z);
       camera.lookAt(camTgt);
+      camera.fov = 62;
+      camera.updateProjectionMatrix();
       return;
     }
     const speed = Math.hypot(car.vx, car.vz);
@@ -887,6 +1177,19 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     }
     camTgt.set(car.x + fx * 7, 1.1, car.z + fz * 7);
     camera.lookAt(camTgt);
+    // speed FOV and buffet shake — ramp values from LibreCorsa camera-feel.ts (AGPL-3.0)
+    const kt = Math.min(1, Math.max(0, (car.speedKmh - 60) / (320 - 60)));
+    const sr = kt * kt * (3 - 2 * kt);
+    camera.fov += (62 + 12 * sr - camera.fov) * Math.min(1, dt * 5);
+    camera.updateProjectionMatrix();
+    const bt = performance.now() * 0.001;
+    const bv = Math.min(1, car.speedKmh / 340);
+    const buffet = bv * bv * 0.6 + shake * 0.8;
+    const rollT =
+      Math.sin(bt * 2 * Math.PI * 15.1 + 2.1) * 0.55 + Math.sin(bt * 2 * Math.PI * 23.9 + 0.4) * 0.45;
+    const driftRoll = Math.max(-1, Math.min(1, (car.latSlip || 0) / 45)) * 0.05;
+    camRoll += (driftRoll - camRoll) * Math.min(1, dt * 4);
+    camera.rotateZ(rollT * buffet * 0.008 + camRoll);
   }
 
   // ---------------------------------------------------------------- minimap
@@ -968,7 +1271,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     }
     placeCar();
     syncCoins(now * 0.001);
-    sun.position.set(car.x + 60, 90, car.z + 30);
+    updateSmoke(dt);
+    sun.position.set(car.x + sunDir.x * 140, sunDir.y * 140, car.z + sunDir.z * 140);
     sun.target.position.set(car.x, 0, car.z);
     sun.target.updateMatrixWorld();
     updateCamera(dt);

@@ -4,6 +4,15 @@ A 3D arcade drift + street-racing game for the browser, inspired by drift games 
 
 > An original game. Not affiliated with CarX Technologies.
 
+## Graphics
+
+The look is built on techniques ported from [LibreCorsa](https://github.com/librecorsa/librecorsa) (AGPL-3.0), adapted to plain Three.js:
+
+- **GT7 tone mapping** — Polyphony Digital's SIGGRAPH 2025 Color Volume Mapping operator, installed as the renderer's `CustomToneMapping` (ported from LibreCorsa's `gt7-curve.ts` / `gt7-tone-mapping.ts`; the operator itself is MIT-licensed by Polyphony Digital).
+- **Golden-hour lighting** — sun at 14° elevation / 127° azimuth, colour `#ffebd6` at intensity 5.0, hemisphere fill `0.13`, warm `FogExp2` haze, and a physically-based `Sky` dome (turbidity 2.8) baked into a PMREM environment map for car-paint reflections (calibrated values from LibreCorsa's `golden-hour-environment.ts`).
+- **Camera feel** — speed FOV (+12° ramping from 60 to 320 km/h), speed buffet shake and drift roll (from LibreCorsa's `camera-feel.ts`).
+- Original extras: instanced roadside trees, tire smoke sprites, darker PBR asphalt, stronger skid marks.
+
 ## Modes
 
 | Mode | What it is |
@@ -58,6 +67,10 @@ You can also host it yourself with GitHub Pages: repo *Settings → Pages → De
 - Asphalt and grass: seamless materials generated with the loom texture DSL.
 - Sound effects and menu music: synthesized with the chirp audio DSL, OGG format — best in Firefox/Chrome.
 - See `ART.md` and `AUDIO.md` for the full asset registration.
+
+## License
+
+Code: AGPL-3.0-or-later (see `LICENSE`) — required because rendering techniques are ported from LibreCorsa (AGPL-3.0). All art, audio and map-derived data in this repo remain original or ODbL-attributed as listed below. No LibreCorsa assets are used (they carry their own licences, mostly non-commercial).
 
 ## Data and licenses
 
