@@ -135,7 +135,12 @@ body {
   text-align: center;
   background: rgba(5, 7, 12, 0.78);
   padding: 24px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  z-index: 10;
 }
+
 
 #overlay.hidden {
   display: none;
@@ -349,5 +354,71 @@ body {
 @keyframes blink {
   50% {
     opacity: 0;
+  }
+}
+
+@media (max-height: 560px) {
+  #overlay {
+    gap: 6px;
+    padding: 8px 14px;
+    justify-content: flex-start;
+  }
+
+  #ov-title {
+    font-size: 22px;
+    letter-spacing: 4px;
+  }
+
+  #ov-body {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .garage-car {
+    font-size: 14px;
+    margin-bottom: 2px;
+  }
+
+  .garage-stats {
+    gap: 0 14px;
+    font-size: 10px;
+    margin-bottom: 2px;
+  }
+
+  .bar {
+    width: 100px;
+    height: 7px;
+  }
+
+  .garage-modes {
+    letter-spacing: 1px;
+  }
+
+  .garage-upg {
+    margin-top: 1px;
+    font-size: 10px;
+  }
+
+  .upg {
+    line-height: 1.35;
+  }
+
+  .garage-bank {
+    margin-top: 2px;
+    font-size: 10px;
+  }
+
+  .garage-gpx {
+    display: none;
+  }
+
+  .tstart {
+    margin-top: 4px;
+    font-size: 16px;
+    padding: 8px 30px;
+  }
+
+  #ov-hint {
+    font-size: 10px;
   }
 }

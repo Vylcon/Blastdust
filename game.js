@@ -742,9 +742,17 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
   // ---------------------------------------------------------------- audio
   const SFX = {};
   let audioReady = false;
+  const AUD_EXT = (function () {
+    try {
+      const t = new Audio().canPlayType('audio/ogg; codecs="vorbis"');
+      return t ? "ogg" : "wav";
+    } catch (err) {
+      return "wav";
+    }
+  })();
   for (const n of ["engine", "skid", "crash", "click", "beep", "go", "lap", "bank", "menu"]) {
     const a = new Audio();
-    a.src = `assets/audio/${n}.ogg`;
+    a.src = `assets/audio/${n}.${AUD_EXT}`;
     a.preload = "auto";
     SFX[n] = a;
   }
@@ -983,7 +991,7 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
     saveProgress();
   }
 
-  ovBody.addEventListener("click", (e) => {
+  function garageTap(e) {
     const t = e.target;
     const act = t && t.getAttribute ? t.getAttribute("data-act") : null;
     if (!act || state !== S.GARAGE) return;
@@ -1002,7 +1010,26 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
     } else if (act === "gpx") {
       garageKey("g");
     }
+  }
+  ovBody.addEventListener("click", (e) => {
+    const t = e.target;
+    if (t && t.__bdTapped) return;
+    garageTap(e);
   });
+  ovBody.addEventListener(
+    "pointerup",
+    (e) => {
+      const t = e.target;
+      const act = t && t.getAttribute ? t.getAttribute("data-act") : null;
+      if (!act) return;
+      t.__bdTapped = true;
+      setTimeout(() => {
+        t.__bdTapped = false;
+      }, 600);
+      garageTap(e);
+    },
+    { passive: true }
+  );
   window.addEventListener("pointerdown", () => {
     if (state === S.FINISHED) backToGarage();
   });
