@@ -611,23 +611,92 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
   }
 
   // ---------------------------------------------------------------- checkpoints
-  const ringGeo = new THREE.TorusGeometry(10, 0.6, 8, 40);
-  ringGeo.rotateX(Math.PI / 2);
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd23c });
-  const rings = [];
+  // Arch gate: ported from raceGPS (Apache-2.0), packages/renderer-3d-lite checkpointGates.ts
+  function buildArchGeometry() {
+    const positions = [], indices = [];
+    const width = 10, height = 5, thickness = 0.4, segments = 16;
+    let idx = 0;
+    for (const sx of [-width / 2, width / 2 - thickness]) {
+      for (let y = 0; y <= height; y += height / 4) {
+        positions.push(
+          sx, y, -thickness / 2,
+          sx, y, thickness / 2,
+          sx + thickness, y, thickness / 2,
+          sx + thickness, y, -thickness / 2
+        );
+        indices.push(idx, idx + 1, idx + 2, idx, idx + 2, idx + 3);
+        idx += 4;
+      }
+    }
+    for (let i = 0; i <= segments; i++) {
+      const a = Math.PI * (i / segments);
+      const cx = Math.cos(a) * (width / 2 - thickness / 2);
+      const cy = height + Math.sin(a) * 2;
+      positions.push(cx - thickness / 2, cy, -thickness / 2);
+      positions.push(cx + thickness / 2, cy, -thickness / 2);
+      positions.push(cx + thickness / 2, cy, thickness / 2);
+      positions.push(cx - thickness / 2, cy, thickness / 2);
+      if (i < segments) {
+        indices.push(
+          idx, idx + 1, idx + 2, idx, idx + 2, idx + 3,
+          idx + 4, idx + 6, idx + 5, idx + 4, idx + 7, idx + 6
+        );
+      }
+      idx += 4;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+  const archGeo = buildArchGeometry();
+  const archMat = new THREE.MeshBasicMaterial({
+    color: 0x30e070,
+    transparent: true,
+    opacity: 0.6,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const gates = [];
   for (let i = 0; i < 3; i++) {
-    const r = new THREE.Mesh(ringGeo, ringMat);
+    const r = new THREE.Mesh(archGeo, archMat);
     r.visible = false;
     scene.add(r);
-    rings.push(r);
+    gates.push(r);
+  }
+  let routeMesh = null;
+  function rebuildRouteRibbon() {
+    if (routeMesh) {
+      scene.remove(routeMesh);
+      routeMesh.geometry.dispose();
+      routeMesh = null;
+    }
+    if (course.length < 2) return;
+    const geos = [];
+    const c = new THREE.Color(0.2, 0.8, 1.0);
+    for (let i = 0; i < course.length - 1; i++) geos.push(quad(course[i], course[i + 1], 1.6, 0.08, 3, c));
+    routeMesh = new THREE.Mesh(
+      mergeGeoms(geos),
+      new THREE.MeshBasicMaterial({ color: 0x20c8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    routeMesh.frustumCulled = false;
+    scene.add(routeMesh);
   }
   function updateRings() {
     const show = mode && (mode.id === "drift" || mode.id === "race") && state === S.PLAYING;
-    for (let i = 0; i < rings.length; i++) {
-      const r = rings[i];
+    if (routeMesh) routeMesh.visible = show;
+    for (let i = 0; i < gates.length; i++) {
+      const r = gates[i];
       if (!show || !course.length) { r.visible = false; continue; }
-      const cp = course[(cpIndex + i) % course.length];
-      r.position.set(cp[0], 0.6, cp[1]);
+      const ci = (cpIndex + i) % course.length;
+      const cp = course[ci];
+      const prev = course[(ci - 1 + course.length) % course.length];
+      const dir = mode.id === "race" && ci === 0
+        ? [cp[0] - prev[0], cp[1] - prev[1]]
+        : [course[(ci + 1) % course.length][0] - cp[0], course[(ci + 1) % course.length][1] - cp[1]];
+      r.position.set(cp[0], 0, cp[1]);
+      r.rotation.y = Math.atan2(dir[0], dir[1]);
       r.visible = true;
     }
   }
@@ -785,6 +854,7 @@ vec3 gt7ToneMapSdr(vec3 linearRec709) {
   function startRace() {
     mode = MODES[modeIndex];
     course = mode.id === "race" && gpxCourse ? gpxCourse : COURSE;
+    rebuildRouteRibbon();
     coinTaken.fill(false);
     sessionCoins = 0;
     pending = 0;

@@ -62,6 +62,7 @@ You can also host it yourself with GitHub Pages: repo *Settings → Pages → De
 - Buildings extruded from OSM footprints with vertex-colored walls/roofs; roads are merged texture-mapped ribbons.
 - Instanced coins (spinning), instanced skid marks (2400 ring buffer), checkpoint torus rings.
 - Minimap drawn on a separate 2D canvas.
+- Glowing checkpoint arches and an additive cyan route ribbon on the road (gate/ribbon approach ported from [raceGPS](https://github.com/LumenHelixLab/raceGPS), Apache-2.0).
 
 ## Assets
 
