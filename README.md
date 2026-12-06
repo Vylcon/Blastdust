@@ -1,16 +1,9 @@
 # Blastdust
 
-Browser-racespel, gebouwd voor telefoon (touch).
+Een autospel voor de browser — drift en racen, gebouwd voor telefoon (iPhone, Chrome/Safari).
 
-## Spelen
-**https://vylcon.github.io/Blastdust/**
+**Status: opnieuw begonnen.** De vorige versies (eigen 3D-game en de HexGL-adoptie) zijn verwijderd en staan nog wel in de git-geschiedenis. De nieuwe game wordt stap voor stap opgebouwd, beginnend bij één goed werkend stuk gameplay en graphics.
 
-De hoofdpagina is nu **HexGL** (https://github.com/BKcore/HexGL) — een volledig, bewezen 3D-racespel met echte graphics: futuristic city-track, score, rondetijden, tegenstander-ghosts en drie kwaliteitspresets (standaard LOW voor mobiel; tik in het menu op Quality voor MID/HIGH/VERY HIGH).
+## Licentie
 
-Het zelfgebouwde 3D-spel (open wereld Houthalen, race/drift/coins, garage) blijft beschikbaar als **[klassiek versie](https://vylcon.github.io/Blastdust/klassiek/)**.
-
-## Credits & licenties
-- **HexGL** © Thibaut Despoulain (BKcore) — code én resources onder de MIT License ([LICENSE.hexgl](LICENSE.hexgl)).
-- Klassieke game (map `klassiek/`): AGPL-3.0-or-later ([LICENSE](LICENSE)); three.js r160 (MIT, gevendorde kopie in `klassiek/assets/vendor/`).
-- Klassieke kaartdata: © OpenStreetMap contributors (ODbL). Geen Google-data gebruikt.
-- Technieken voor belichting/toonmapping in de klassieke game: LibreCorsa (AGPL-3.0), raceGPS (Apache-2.0).
+De code in deze repo valt onder de AGPL-3.0-licentie (zie `LICENSE`). Derde-partij-assets krijgen in een latere fase hun eigen licentievermelding in deze README.
