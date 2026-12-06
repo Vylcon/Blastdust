@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Blastdust 3D</title>
+  <link rel="stylesheet" href="style.css?v=11" />
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <canvas id="minimap" width="170" height="120"></canvas>
+    <div id="hud">
+      <div id="hud-left">
+        <span id="hud-speed">0 KM/H</span>
+        <span id="hud-lap"></span>
+        <span id="hud-time"></span>
+      </div>
+      <div id="hud-right">
+        <span id="hud-drift"></span>
+        <span id="hud-score"></span>
+      </div>
+    </div>
+    <div id="overlay">
+      <h1 id="ov-title">BLASTDUST</h1>
+      <div id="ov-body"></div>
+      <p class="blink" id="ov-hint">Laden…</p>
+    </div>
+    <input type="file" id="gpx-file" accept=".gpx,application/gpx+xml" hidden />
+    <div id="rotate"><span class="ricon">↻</span><span>Draai je telefoon voor het beste beeld</span></div>
+    <div id="ver">v11</div>
+    <div id="touch">
+      <div class="tzone">
+        <button class="tbtn" id="t-left" aria-label="Steer left">◀</button>
+        <button class="tbtn" id="t-right" aria-label="Steer right">▶</button>
+      </div>
+      <div class="tzone">
+        <button class="tbtn tsmall" id="t-hand" aria-label="Handbrake">DRIFT</button>
+        <button class="tbtn" id="t-brake" aria-label="Brake">▼</button>
+        <button class="tbtn tgas" id="t-gas" aria-label="Throttle">▲</button>
+      </div>
+    </div>
+  </div>
+  <script src="assets/map.js"></script>
+  <script>
+    function bdShowError(msg) {
+      var h = document.getElementById("ov-hint");
+      if (h) h.textContent = "Fout: " + msg;
+    }
+    window.addEventListener("error", function (e) {
+      var m = e && e.message ? e.message : e && e.target && (e.target.src || e.target.href) ? String(e.target.src || e.target.href) : "onbekend";
+      bdShowError(String(m).slice(0, 90));
+    });
+    window.addEventListener("unhandledrejection", function (e) {
+      var r = e && e.reason;
+      bdShowError(String(r && r.message ? r.message : r || "onbekend").slice(0, 90));
+    });
+    setTimeout(function () {
+      if (!window.__bdLoaded) {
+        bdShowError("Laden duurt lang — ververs de pagina (of update Chrome)");
+      }
+    }, 8000);
+  </script>
+  <script type="module" src="game.js?v=11"></script>
+</body>
+</html>
