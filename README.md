@@ -1,39 +1,52 @@
-# Blastdust Drift
+# Blastdust
 
-An arcade top-down drift racing game for the browser, inspired by drift games like CarX — built from scratch with plain HTML, CSS, and JavaScript. No build step, no dependencies.
+An arcade drift + street-racing game for the browser, inspired by drift games like CarX. Drive the real streets of Houthalen (start: the Rafnusstraat, Laak), chase drift scores, or race a checkpoint loop against the clock. Built from scratch with plain HTML, CSS, and JavaScript — no build step, no dependencies.
 
-> An original fan-made game. Not affiliated with CarX Technologies.
+> An original game. Not affiliated with CarX Technologies.
 
-All art in `assets/` (car sprites, asphalt and grass textures) is AI-generated and integrated at runtime: the track is stroked with a real asphalt pattern, the world is tiled with grass, and each car renders as a proper top-down sprite with transparency, plus a drop-shadowed preview in the garage.
+## Modes
 
-## Play
+| Mode | What it is |
+| --- | --- |
+| **Open World** | Free roam over the real street network of Houthalen-Laak. Collect coins, drift anywhere — grass kills your combo. |
+| **Street Race** | Time trial over a ~1 km loop from the Rafnusstraat through Laak. Pass the checkpoints in order; best time is saved in your browser. |
+| **Drift Circuit** | The closed circuit: pure drift scoring with combo multipliers up to x5. |
 
-Open `index.html` in any browser, or serve the folder:
+## Garage and progression
 
-```bash
-python3 -m http.server 8000
-```
+- Three cars with different power, top speed, grip, and steering feel.
+- Coins earned from drifting, pickups, and races buy upgrades: **Q** engine, **E** grip, **T** tires (5 levels each). Coins and upgrades persist in `localStorage`.
+- **G** loads a GPX file: its track becomes a custom checkpoint race (raced in Street Race mode).
 
 ## Controls
 
 | Action | Input |
 | ------ | ----- |
 | Steer | Arrow keys / A D |
-| Throttle | Arrow up / W |
-| Brake / reverse | Arrow down / S |
+| Throttle / brake | Arrow up-down / W S |
 | Handbrake (drift!) | Space |
-| Reset to track | R |
-| Pick car | 1 - 3 |
-| Start / back to garage | Enter |
+| Reset to road | R |
+| Back to garage | Esc |
+| Pick mode | 1 - 3 |
+| Buy upgrades (garage) | Q / E / T |
+| Load GPX route (garage) | G |
+| Start | Enter |
 
-## How it plays
+## Assets
 
-- **Garage**: three cars with different power, top speed, and grip. The loose one drifts hardest.
-- **Drift scoring**: slide the rear out to bank drift points; keep the slide alive to grow the combo multiplier up to x5.
-- **Grass** kills your pending combo, so stay on the asphalt.
-- **3 laps** per race; lap and best-lap timers in the HUD.
-- Persistent tire marks stay on the track so you can trace your lines.
+- Car sprites: AI-generated, chroma-keyed to transparent PNGs.
+- Asphalt and grass: seamless materials generated with the loom texture DSL (albedo tiles).
+- Sound effects and menu music: synthesized with the chirp audio DSL (engine, skid, crash, UI, countdown, chimes), OGG format — best in Firefox/Chrome.
 
-## Tech
+## Data and licenses
 
-Single canvas render loop with a skid-mark layer, Catmull-Rom spline track, and a simple longitudinal/lateral grip model for drift physics. Engine hum via the Web Audio API.
+- Map data (streets): © OpenStreetMap contributors, ODbL — via the Overpass API (roads and building footprints around Rafnusstraat, Houthalen-Helchteren).
+- No Google data (including Street View) is used anywhere in this project.
+
+## Play
+
+Open `index.html` in a browser (Firefox or Chrome recommended), or serve the folder:
+
+```bash
+python3 -m http.server 8000
+```
