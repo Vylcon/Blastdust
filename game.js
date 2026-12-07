@@ -3,7 +3,10 @@ import { GLTFLoader } from './assets/vendor/GLTFLoader.js';
 import { Sky } from './assets/vendor/Sky.js';
 import { mergeGeometries } from './assets/vendor/BufferGeometryUtils.js';
 
-const V = 'v1';
+const V = 'v2';
+
+function lsGet(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
 const $ = (id) => document.getElementById(id);
 const errBox = $('err');
 function fail(msg) { errBox.textContent = 'Fout: ' + msg; }
@@ -98,13 +101,39 @@ async function boot() {
   bindTouch(keys);
   bindKeys(keys);
 
+  const fx = {
+    skid: makeSkidMarks(scene),
+    smoke: makeSmoke(scene),
+    audio: makeAudio(),
+    chain: 0, total: 0, chainTime: 0, smokeTimer: 0, smokeSide: false,
+    best: parseInt(lsGet('bd_best', '0'), 10) || 0,
+    prevL: null, prevR: null
+  };
+
+  function doReset() {
+    const p = nearestRoadPoint(data, st.x, st.z);
+    st.x = p.x; st.z = p.z; st.yaw = p.yaw;
+    st.vf = 0; st.vlatx = 0; st.vlatz = 0;
+    fx.chain = 0; fx.prevL = fx.prevR = null;
+  }
+  const resetBtn = $('t-reset');
+  if (resetBtn) resetBtn.addEventListener('pointerdown', e => { e.preventDefault(); doReset(); });
+  addEventListener('keydown', e => { if (e.key === 'r' || e.key === 'R') doReset(); });
+
   window.BD = {
     version: V,
     start: () => startGame(),
     press(name, on) { if (name in keys) keys[name] = !!on; },
+    reset: () => doReset(),
+    _scene: scene,
+    _cam: camera,
+    _smoke: fx.smoke,
     state() {
       return { x: +st.x.toFixed(1), z: +st.z.toFixed(1), yaw: +st.yaw.toFixed(2),
         speed: Math.round(Math.abs(st.vf) * 3.6), drift: st.drifting,
+        chain: Math.round(fx.chain), score: fx.total, best: fx.best,
+        skids: fx.skid.count(), audio: fx.audio.state(),
+        smokeAlive: fx.smoke.pool.filter(p => p.life < p.max).length,
         w: innerWidth, h: innerHeight, touch: IS_TOUCH };
     }
   };
@@ -116,6 +145,7 @@ async function boot() {
     $('overlay').style.display = 'none';
     $('hud').style.display = 'flex';
     $('touch').style.display = 'flex';
+    fx.audio.start();
   }
   const startBtn = $('start');
   startBtn.addEventListener('click', startGame);
@@ -125,21 +155,25 @@ async function boot() {
   $('loadmsg').textContent = 'Klaar. Tik op START om te rijden.';
 
   let last = performance.now();
-  let streetTimer = 0;
+  let hudTimer = 0;
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
     if (started) {
       step(st, keys, dt, data);
+      updateEffects(st, keys, dt, fx);
       placeCar(car, st);
       updateCamera(camera, st, dt);
-      streetTimer -= dt;
-      if (streetTimer <= 0) {
-        streetTimer = 0.5;
-        const name = nearestStreet(data, st);
-        $('street').textContent = name;
+      fx.audio.update(st, keys);
+      hudTimer -= dt;
+      if (hudTimer <= 0) {
+        hudTimer = 0.2;
+        $('street').textContent = nearestStreet(data, st);
         $('speed').innerHTML = Math.round(Math.abs(st.vf) * 3.6) + '<span> km/u</span>';
+        const sc = Math.round(fx.chain);
+        $('score').textContent = sc > 0 ? 'DRIFT +' + sc
+          : 'SCORE ' + fx.total + (fx.best > 0 ? '  ·  BEST ' + fx.best : '');
       }
     } else {
       orbitMenu(camera, now / 1000, st);
@@ -482,4 +516,194 @@ function bindKeys(keys) {
     a: 'left', d: 'right', w: 'gas', s: 'brake', ' ': 'drift' };
   addEventListener('keydown', e => { const k = map[e.key] || map[e.key.toLowerCase()]; if (k) keys[k] = true; });
   addEventListener('keyup', e => { const k = map[e.key] || map[e.key.toLowerCase()]; if (k) keys[k] = false; });
+}
+
+function updateEffects(st, keys, dt, fx) {
+  const sp = Math.abs(st.vf);
+  const slip = Math.hypot(st.vlatx, st.vlatz);
+  const sliding = (st.drifting && sp > 7) || slip > 3.6;
+
+  if (sliding && sp > 4) {
+    fx.chain += (sp * 1.5 + slip * 6) * dt;
+    fx.chainTime = 0.6;
+  } else if (fx.chain > 0) {
+    fx.chainTime -= dt;
+    if (fx.chainTime <= 0) {
+      fx.total += Math.round(fx.chain);
+      if (fx.total > fx.best) { fx.best = fx.total; lsSet('bd_best', String(fx.best)); }
+      fx.chain = 0;
+    }
+  }
+
+  const sy = Math.sin(st.yaw), cy = Math.cos(st.yaw);
+  const px = cy, pz = -sy;
+  const bx = st.x - sy * 1.4, bz = st.z - cy * 1.4;
+  const wl = [bx + px * 0.85, bz + pz * 0.85];
+  const wr = [bx - px * 0.85, bz - pz * 0.85];
+
+  if (sliding) {
+    if (fx.prevL && Math.hypot(wl[0] - fx.prevL[0], wl[1] - fx.prevL[1]) < 3) {
+      fx.skid.add(fx.prevL[0], fx.prevL[1], wl[0], wl[1], 0.34);
+      fx.skid.add(fx.prevR[0], fx.prevR[1], wr[0], wr[1], 0.34);
+    }
+    fx.prevL = wl; fx.prevR = wr;
+    fx.smokeTimer -= dt;
+    if (fx.smokeTimer <= 0) {
+      fx.smokeTimer = 0.05;
+      fx.smokeSide = !fx.smokeSide;
+      const w = fx.smokeSide ? wl : wr;
+      fx.smoke.spawn(w[0] + px * 0.45, w[1] + pz * 0.45);
+    }
+  } else {
+    fx.prevL = fx.prevR = null;
+  }
+
+  fx.smoke.update(dt);
+}
+
+function makeSkidMarks(scene) {
+  const MAX = 320;
+  const pos = new Float32Array(MAX * 6 * 3);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+    color: 0x0b0a09, transparent: true, opacity: 0.55, depthWrite: false }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
+  scene.add(mesh);
+  let i = 0;
+  const Y = 0.035;
+  return {
+    add(x1, z1, x2, z2, w) {
+      let dx = x2 - x1, dz = z2 - z1;
+      const L = Math.hypot(dx, dz);
+      if (L < 0.03 || L > 4) return;
+      const px = -dz / L * w / 2, pz = dx / L * w / 2;
+      const o = i * 18;
+      pos[o] = x1 + px; pos[o + 1] = Y; pos[o + 2] = z1 + pz;
+      pos[o + 3] = x2 + px; pos[o + 4] = Y; pos[o + 5] = z2 + pz;
+      pos[o + 6] = x1 - px; pos[o + 7] = Y; pos[o + 8] = z1 - pz;
+      pos[o + 9] = x2 + px; pos[o + 10] = Y; pos[o + 11] = z2 + pz;
+      pos[o + 12] = x1 - px; pos[o + 13] = Y; pos[o + 14] = z1 - pz;
+      pos[o + 15] = x2 - px; pos[o + 16] = Y; pos[o + 17] = z2 - pz;
+      i = (i + 1) % MAX;
+      geo.attributes.position.needsUpdate = true;
+    },
+    count() { return i; }
+  };
+}
+
+function makeSmoke(scene) {
+  const N = 22;
+  const geo = new THREE.IcosahedronGeometry(0.55, 0);
+  const pool = [];
+  for (let i = 0; i < N; i++) {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      color: 0xdedbd4, transparent: true, opacity: 0, depthWrite: false }));
+    m.visible = false;
+    scene.add(m);
+    pool.push({ m, life: 1, max: 1.1, vx: 0, vy: 0, vz: 0, rs: 2 + Math.random() * 4 });
+  }
+  return {
+    pool,
+    spawn(x, z) {
+      for (const p of pool) {
+        if (p.life >= p.max) {
+          p.life = 0;
+          p.m.visible = true;
+          p.m.position.set(x + (Math.random() - 0.5) * 0.3, 0.45, z + (Math.random() - 0.5) * 0.3);
+          p.m.scale.setScalar(0.8);
+          p.vx = (Math.random() - 0.5) * 1.2;
+          p.vy = 1.6 + Math.random() * 1.1;
+          p.vz = (Math.random() - 0.5) * 1.2;
+          return;
+        }
+      }
+    },
+    update(dt) {
+      for (const p of pool) {
+        if (p.life >= p.max) continue;
+        p.life += dt;
+        const t = Math.min(1, p.life / p.max);
+        p.m.position.x += p.vx * dt;
+        p.m.position.y += p.vy * dt;
+        p.m.position.z += p.vz * dt;
+        p.m.rotation.y += p.rs * dt;
+        p.m.scale.setScalar(1.0 + t * 3.0);
+        p.m.material.opacity = 0.6 * (1 - t);
+        if (t >= 1) p.m.visible = false;
+      }
+    }
+  };
+}
+
+function makeAudio() {
+  let ctx = null, eng = null, engGain = null, skidGain = null, windGain = null;
+  function ensure() {
+    if (ctx) return true;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      ctx = new AC();
+      eng = ctx.createOscillator();
+      eng.type = 'sawtooth';
+      eng.frequency.value = 55;
+      const engFilt = ctx.createBiquadFilter();
+      engFilt.type = 'lowpass';
+      engFilt.frequency.value = 850;
+      engGain = ctx.createGain();
+      engGain.gain.value = 0;
+      eng.connect(engFilt); engFilt.connect(engGain); engGain.connect(ctx.destination);
+      eng.start();
+      const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+      const mkNoise = (type, freq) => {
+        const src = ctx.createBufferSource();
+        src.buffer = buf; src.loop = true;
+        const f = ctx.createBiquadFilter();
+        f.type = type; f.frequency.value = freq;
+        const g = ctx.createGain(); g.gain.value = 0;
+        src.connect(f); f.connect(g); g.connect(ctx.destination);
+        src.start();
+        return g;
+      };
+      skidGain = mkNoise('bandpass', 950);
+      windGain = mkNoise('lowpass', 420);
+      return true;
+    } catch (e) { ctx = null; return false; }
+  }
+  return {
+    start() { if (ensure() && ctx.state === 'suspended') ctx.resume().catch(() => { }); },
+    update(st, keys) {
+      if (!ctx || ctx.state !== 'running') return;
+      const kmh = Math.abs(st.vf) * 3.6;
+      eng.frequency.value = 55 + kmh * 2.4 + (keys.gas ? 9 : 0) - (keys.brake ? 12 : 0);
+      engGain.gain.value = 0.035 + (keys.gas ? 0.02 : 0);
+      skidGain.gain.value = st.drifting ? 0.09 : 0;
+      windGain.gain.value = Math.min(0.07, kmh / 1500);
+    },
+    state() { return ctx ? ctx.state : 'off'; }
+  };
+}
+
+function nearestRoadPoint(data, x, z) {
+  let best = { x, z, yaw: 0 }, bestD = 1e9;
+  for (const r of data.roads) {
+    if (r.k === 'footway' || r.k === 'path' || r.k === 'cycleway') continue;
+    for (let i = 0; i < r.p.length - 1; i++) {
+      const [x1, z1] = r.p[i], [x2, z2] = r.p[i + 1];
+      const dx = x2 - x1, dz = z2 - z1;
+      const L2 = dx * dx + dz * dz || 1;
+      let t = ((x - x1) * dx + (z - z1) * dz) / L2;
+      t = Math.max(0, Math.min(1, t));
+      const px = x1 + dx * t, pz = z1 + dz * t;
+      const d = Math.hypot(x - px, z - pz);
+      if (d < bestD) {
+        bestD = d;
+        best = { x: px, z: pz, yaw: Math.atan2(dx, dz) };
+      }
+    }
+  }
+  return best;
 }

@@ -13,10 +13,28 @@ Autospel voor de browser: **drift en race door de echte straten van Houthalen**,
 ## Roadmap (stap voor stap)
 
 1. ✅ **v1 — rijdbare wereld**: echte Houthalen-straten, gebouwen, bomen, drift-fysica, touch-besturing
-2. Drift-gameplay uitbreiden: bandensporen, rook, driftscore, munten
-3. Race- en drift-modi met checkpoint-routes
-4. Audio (motor, skid, effecten)
-5. Tuning/garage en betere automodellen
+2. ✅ **v2 — drift-gevoel**: quick-reset, bandensporen, bandenrook, driftscore + bestscore, motorgeluid (WebAudio), wind
+3. Race- en drift-modi met checkpoint-routes, munten
+4. Tuning/garage en betere automodellen
+
+## Handover-card v2 (automatische check)
+
+Getest in een headless iPhone-browser (WebKit, 390×844, touch) met een scripted run:
+
+| Check | Resultaat |
+|---|---|
+| Menu laadt zonder fouten, START in beeld | ✅ |
+| START-tik → rijden, snelheid opgebouwd | ✅ (44 km/u na 3 s) |
+| DRIFT inhouden → slide, ketting telt op | ✅ (drift waar, ketting 23) |
+| Bandensporen op het asfalt | ✅ (58 sporen, zichtbaar op screenshot) |
+| Bandenrook bij de wielen | ✅ (21 puffs actief, zichtbaar in A/B-vergelijking) |
+| Score bannen na loslaten + bestscore bewaard | ✅ (score 25, best 25) |
+| Reset-knop → terug op de straat, juiste richting | ✅ (snelheid 0, yaw = weg-richting) |
+| Motorgeluid/WebAudio gestart | ✅ (audioContext running) |
+| Geen console- of paginafouten | ✅ (0 fouten) |
+
+**Nog niet gespeeld door een echt persoon.** Geluidsvolume, drift-gevoel en framerate op een
+echte iPhone zijn niet gemeten — daar is jouw feedback voor.
 
 ## Licenties en credits
 
