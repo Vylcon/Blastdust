@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Blastdust — Houthalen drifter</title>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -42,7 +42,7 @@
     <button id="start" disabled>START</button>
     <p class="hint">Links/onder: sturen &nbsp;•&nbsp; rechts: GAS, DRIFT, BRAKE</p>
     <div id="err"></div>
-    <div id="ver">v2</div>
+    <div id="ver">v3</div>
   </div>
 </div>
 
@@ -56,6 +56,6 @@ window.addEventListener('unhandledrejection', function (e) {
   if (el) el.textContent = 'Fout: ' + ((e.reason && e.reason.message) || e.reason);
 });
 </script>
-<script type="module" src="game.js?v=2"></script>
+<script type="module" src="game.js?v=3"></script>
 </body>
 </html>

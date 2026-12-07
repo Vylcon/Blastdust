@@ -14,8 +14,28 @@ Autospel voor de browser: **drift en race door de echte straten van Houthalen**,
 
 1. ✅ **v1 — rijdbare wereld**: echte Houthalen-straten, gebouwen, bomen, drift-fysica, touch-besturing
 2. ✅ **v2 — drift-gevoel**: quick-reset, bandensporen, bandenrook, driftscore + bestscore, motorgeluid (WebAudio), wind
-3. Race- en drift-modi met checkpoint-routes, munten
-4. Tuning/garage en betere automodellen
+3. ✅ **v3 — grafiek-upgrade**: asfalt- en betontexturen, stoepkanten, wegmarkeringen, ramen en deuren op de gevels, lantaarnpalen
+4. Race- en drift-modi met checkpoint-routes, munten
+5. Tuning/garage en betere automodellen
+
+## Handover-card v3 (automatische check)
+
+Getest in een headless iPhone-browser (WebKit, 390×844, touch), inclusief close-upverificatie:
+
+| Check | Resultaat |
+|---|---|
+| Menu laadt zonder fouten, START in beeld | ✅ |
+| Asfalttextuur zichtbaar op de wegen | ✅ (pixelcontrole) |
+| Stoepkanten langs de weg | ✅ (lichte rand zichtbaar) |
+| Middenmarkeringen (streepjeslijn) | ✅ zichtbaar |
+| Ramen + deuren op gevels (verlichte ramen 's avonds) | ✅ (raster donker glas + gele ramen op close-up; 18 136 quads) |
+| Lantaarnpalen langs woonstraten | ✅ (herkenbare paal op close-up) |
+| Rijden + drift + skidmarks + rook na de grafiek-upgrade | ✅ (52 sporen, 21 puffs, ketting telt) |
+| Score bannen + bestscore + reset | ✅ (terug op startpositie) |
+| Geen console- of paginafouten | ✅ (0 fouten) |
+
+**Nog niet gespeeld door een echt persoon.** Framerate op een echte iPhone is onbekend
+(de sandbox rendert met software-GL); daar is jouw feedback voor.
 
 ## Handover-card v2 (automatische check)
 
@@ -40,7 +60,8 @@ echte iPhone zijn niet gemeten — daar is jouw feedback voor.
 
 - **Kaartdata**: © [OpenStreetMap](https://www.openstreetmap.org/copyright)-bijdragers (ODbL). Wegen en gebouwen rond Houthalen/Laak, vers opgehaald bij elke build.
 - **Automodel**: [renderahouse.com](https://www.renderahouse.com/blog/free-car-3d-model) — gratis voor persoonlijk en commercieel gebruik, geen attributie vereist (herschalen/lakkleur aangepast in game).
-- **Boommodellen**: [Kit Cidade Low Poly](https://github.com/kayquer/kit-cidade-lowpoly) door kayquer — **CC0 1.0**.
+- **Boommodellen + lantaarnpaal**: [Kit Cidade Low Poly](https://github.com/kayquer/kit-cidade-lowpoly) door kayquer — **CC0 1.0**.
+- **Texturen (asfalt, beton)**: [ambientCG](https://ambientcg.com) — **CC0 1.0**.
 - **three.js**: MIT — lokaal meegeleverd (`assets/vendor/`), geen CDN.
 - **Code van dit project**: AGPL-3.0 (zie `LICENSE`).
 

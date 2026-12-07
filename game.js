@@ -3,7 +3,7 @@ import { GLTFLoader } from './assets/vendor/GLTFLoader.js';
 import { Sky } from './assets/vendor/Sky.js';
 import { mergeGeometries } from './assets/vendor/BufferGeometryUtils.js';
 
-const V = 'v2';
+const V = 'v3';
 
 function lsGet(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
@@ -83,9 +83,17 @@ async function boot() {
   } catch (e) { /* omgevingsreflecties zijn optioneel */ }
 
   $('loadmsg').textContent = 'Straatkaart Houthalen laden…';
-  const data = await (await fetch('assets/houthalen.json?v=1')).json();
-
-  buildWorld(scene, data);
+  const [data, asphaltTex, concreteTex] = await Promise.all([
+    (await fetch('assets/houthalen.json?v=1')).json(),
+    new THREE.TextureLoader().loadAsync('assets/textures/asphalt.jpg?v=3'),
+    new THREE.TextureLoader().loadAsync('assets/textures/concrete.jpg?v=3')
+  ]);
+  for (const t of [asphaltTex, concreteTex]) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+  }
+  buildWorld(scene, data, asphaltTex, concreteTex);
 
   $('loadmsg').textContent = 'Auto laden…';
   const car = await loadCar(scene);
@@ -192,7 +200,7 @@ async function boot() {
   });
 }
 
-function buildWorld(scene, data) {
+function buildWorld(scene, data, asphaltTex, concreteTex) {
   const grassCv = document.createElement('canvas');
   grassCv.width = grassCv.height = 128;
   const g = grassCv.getContext('2d');
@@ -214,32 +222,110 @@ function buildWorld(scene, data) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const asphalt = new THREE.Color(0x3b3e44);
-  const path = new THREE.Color(0x8a8578);
-  const pos = [], col = [];
+  const isPath = k => k === 'footway' || k === 'path' || k === 'pedestrian' || k === 'cycleway';
+  const pos = [], col = [], uv = [];
+  const spos = [], suv = [];
   for (const r of data.roads) {
-    const c = (r.k === 'footway' || r.k === 'path' || r.k === 'pedestrian' || r.k === 'cycleway') ? path : asphalt;
-    const hw = r.w / 2;
+    if (isPath(r.k)) {
+      const hw = r.w / 2;
+      let dist = 0;
+      for (let i = 0; i < r.p.length - 1; i++) {
+        const [x1, z1] = r.p[i], [x2, z2] = r.p[i + 1];
+        let dx = x2 - x1, dz = z2 - z1;
+        const L = Math.hypot(dx, dz) || 1;
+        dx /= L; dz /= L;
+        const px = -dz * hw, pz = dx * hw;
+        const v0 = dist / 3, v1 = (dist + L) / 3;
+        dist += L;
+        pos.push(x1 + px, 0, z1 + pz, x2 + px, 0, z2 + pz, x1 - px, 0, z1 - pz,
+                 x1 - px, 0, z1 - pz, x2 + px, 0, z2 + pz, x2 - px, 0, z2 - pz);
+        for (const [uu, vv] of [[0, v0], [1, v1], [0, v0], [0, v0], [1, v1], [1, v1]]) {
+          uv.push(uu, vv);
+          col.push(0.55, 0.53, 0.48);
+        }
+      }
+      continue;
+    }
+    const hw = r.w / 2, sw = hw + 1.25;
+    let dist = 0;
     for (let i = 0; i < r.p.length - 1; i++) {
       const [x1, z1] = r.p[i], [x2, z2] = r.p[i + 1];
       let dx = x2 - x1, dz = z2 - z1;
       const L = Math.hypot(dx, dz) || 1;
       dx /= L; dz /= L;
       const px = -dz * hw, pz = dx * hw;
+      const sx = -dz * sw, sz = dx * sw;
+      const v0 = dist / 4, v1 = (dist + L) / 4;
+      dist += L;
       pos.push(x1 + px, 0, z1 + pz, x2 + px, 0, z2 + pz, x1 - px, 0, z1 - pz,
                x1 - px, 0, z1 - pz, x2 + px, 0, z2 + pz, x2 - px, 0, z2 - pz);
-      for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b);
+      for (const [uu, vv] of [[0, v0], [1, v1], [0, v0], [0, v0], [1, v1], [1, v1]]) {
+        uv.push(uu, vv);
+        col.push(0.42, 0.43, 0.46);
+      }
+      for (const sgn of [1, -1]) {
+        const u0 = sgn > 0 ? 0 : 0.5, u1 = sgn > 0 ? 0.5 : 1;
+        spos.push(x1 + sx * sgn, 0.07, z1 + sz * sgn, x2 + sx * sgn, 0.07, z2 + sz * sgn,
+                  x1 + px * sgn, 0.07, z1 + pz * sgn,
+                  x1 + px * sgn, 0.07, z1 + pz * sgn, x2 + sx * sgn, 0.07, z2 + sz * sgn,
+                  x2 + px * sgn, 0.07, z2 + pz * sgn);
+        suv.push(u0, v0, u0, v1, u1, v0, u1, v0, u0, v1, u1, v1);
+      }
     }
   }
   const rg = new THREE.BufferGeometry();
   rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   rg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   rg.computeVertexNormals();
   const roadsMesh = new THREE.Mesh(rg,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }));
+    new THREE.MeshStandardMaterial({ vertexColors: true, map: asphaltTex, roughness: 0.96 }));
   roadsMesh.position.y = 0.02;
   roadsMesh.receiveShadow = true;
   scene.add(roadsMesh);
+
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(spos, 3));
+  sg.setAttribute('uv', new THREE.Float32BufferAttribute(suv, 2));
+  sg.computeVertexNormals();
+  const swMesh = new THREE.Mesh(sg,
+    new THREE.MeshStandardMaterial({ map: concreteTex, color: 0xb9b4a6, roughness: 0.95 }));
+  swMesh.receiveShadow = true;
+  scene.add(swMesh);
+
+  const mpos = [];
+  for (const r of data.roads) {
+    if (isPath(r.k) || r.w < 5) continue;
+    const hw = r.w / 2;
+    let dist = 0;
+    for (let i = 0; i < r.p.length - 1; i++) {
+      const [x1, z1] = r.p[i], [x2, z2] = r.p[i + 1];
+      let dx = x2 - x1, dz = z2 - z1;
+      const L = Math.hypot(dx, dz) || 1;
+      dx /= L; dz /= L;
+      let t = 2.5 - (dist % 5.5);
+      while (t < L) {
+        const t2 = Math.min(t + 2.0, L);
+        if (t2 > t + 0.3) {
+          const ax = x1 + dx * t, az = z1 + dz * t;
+          const bx = x1 + dx * t2, bz = z1 + dz * t2;
+          const px = -dz * 0.09, pz = dx * 0.09;
+          mpos.push(ax + px, 0.045, az + pz, bx + px, 0.045, bz + pz, ax - px, 0.045, az - pz,
+                    ax - px, 0.045, az - pz, bx + px, 0.045, bz + pz, bx - px, 0.045, bz - pz);
+        }
+        t += 5.5;
+      }
+      dist += L;
+    }
+  }
+  const mg = new THREE.BufferGeometry();
+  mg.setAttribute('position', new THREE.Float32BufferAttribute(mpos, 3));
+  mg.computeVertexNormals();
+  const markMesh = new THREE.Mesh(mg, new THREE.MeshBasicMaterial({ color: 0xcfcabc }));
+  markMesh.position.y = 0;
+  scene.add(markMesh);
+
+  addWindows(scene, data);
 
   const PALETTE = ['#9b6a4f', '#a8968a', '#7d6a5c', '#b0a294', '#8a5a44',
     '#c0b3a3', '#8f807e', '#e8e2d8', '#95705a'];
@@ -255,21 +341,21 @@ function buildWorld(scene, data) {
     const c = new THREE.Color(PALETTE[bi % PALETTE.length]);
     addColor(geo, c);
     geos.push(geo);
-  let cx = 0, cz = 0, minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
-  for (const p of b.p) {
-    cx += p[0]; cz += p[1];
-    if (p[0] < minx) minx = p[0]; if (p[0] > maxx) maxx = p[0];
-    if (p[1] < minz) minz = p[1]; if (p[1] > maxz) maxz = p[1];
-  }
-  cx /= b.p.length; cz /= b.p.length;
-  data._bboxes.push([minx, minz, maxx, maxz]);
-  const w = maxx - minx, d = maxz - minz;
-  if (w > 1 && d > 1) {
-    const roof = new THREE.BoxGeometry(Math.min(w + 0.5, w * 1.05), 0.3, Math.min(d + 0.5, d * 1.05)).toNonIndexed();
-    roof.translate(cx, b.h + 0.1, cz);
-    addColor(roof, c.clone().multiplyScalar(0.5));
-    geos.push(roof);
-  }
+    let cx = 0, cz = 0, minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
+    for (const p of b.p) {
+      cx += p[0]; cz += p[1];
+      if (p[0] < minx) minx = p[0]; if (p[0] > maxx) maxx = p[0];
+      if (p[1] < minz) minz = p[1]; if (p[1] > maxz) maxz = p[1];
+    }
+    cx /= b.p.length; cz /= b.p.length;
+    data._bboxes.push([minx, minz, maxx, maxz]);
+    const w = maxx - minx, d = maxz - minz;
+    if (w > 1 && d > 1) {
+      const roof = new THREE.BoxGeometry(Math.min(w + 0.5, w * 1.05), 0.3, Math.min(d + 0.5, d * 1.05)).toNonIndexed();
+      roof.translate(cx, b.h + 0.1, cz);
+      addColor(roof, c.clone().multiplyScalar(0.5));
+      geos.push(roof);
+    }
   });
   const merged = mergeGeometries(geos, false);
   const buildingsMesh = new THREE.Mesh(merged,
@@ -279,6 +365,99 @@ function buildWorld(scene, data) {
   scene.add(buildingsMesh);
 
   addTrees(scene, data);
+  addLamps(scene, data);
+}
+
+function addWindows(scene, data) {
+  const pos = [], col = [];
+  const WGLASS = new THREE.Color(0x2c3844);
+  const WLIT = new THREE.Color(0xffd28a);
+  const DOOR = new THREE.Color(0x54422e);
+  for (const b of data.buildings) {
+    if (b.p.length < 3 || b.t === 'garage' || b.t === 'garages' || b.t === 'shed' || b.h < 4) continue;
+    let cx = 0, cz = 0;
+    for (const p of b.p) { cx += p[0]; cz += p[1]; }
+    cx /= b.p.length; cz /= b.p.length;
+    const n = b.p.length;
+    let bestEdge = null, bestLen = 0;
+    for (let i = 0; i < n; i++) {
+      const [x1, z1] = b.p[i], [x2, z2] = b.p[(i + 1) % n];
+      let dx = x2 - x1, dz = z2 - z1;
+      const L = Math.hypot(dx, dz);
+      if (L < 1.5) continue;
+      dx /= L; dz /= L;
+      let nx = -dz, nz = dx;
+      const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
+      if (nx * (mx - cx) + nz * (mz - cz) < 0) { nx = -nx; nz = -nz; }
+      const floors = Math.max(1, Math.min(6, Math.round((b.h - 1.8) / 2.8)));
+      const cols = Math.max(1, Math.floor((L - 1.2) / 2.4));
+      for (let r2 = 0; r2 < floors; r2++) {
+        const wy = 1.5 + r2 * 2.8;
+        if (wy + 1.4 > b.h - 0.4) break;
+        for (let c2 = 0; c2 < cols; c2++) {
+          const t = L * (c2 + 0.5) / cols;
+          if (Math.abs(t - L / 2) < 1.0 && r2 === 0) continue;
+          const lit = Math.random() < 0.18;
+          pushQuad(pos, col, x1 + dx * t, z1 + dz * t, nx, nz, 1.1, 1.35, wy, lit ? WLIT : WGLASS);
+        }
+      }
+      if (L > bestLen) { bestLen = L; bestEdge = { x1, z1, dx, dz, nx, nz, L }; }
+    }
+    if (bestEdge && b.h > 3.2) {
+      pushQuad(pos, col, bestEdge.x1 + bestEdge.dx * bestEdge.L / 2, bestEdge.z1 + bestEdge.dz * bestEdge.L / 2,
+        bestEdge.nx, bestEdge.nz, 1.05, 2.2, 1.12, DOOR);
+    }
+  }
+  const wg = new THREE.BufferGeometry();
+  wg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  wg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  wg.computeVertexNormals();
+  const wm = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({
+    vertexColors: true, metalness: 0.4, roughness: 0.32 }));
+  scene.add(wm);
+}
+
+function pushQuad(pos, col, x, z, nx, nz, w, h, yc, c) {
+  const dx = -nz * w / 2, dz = nx * w / 2;
+  const y0 = yc - h / 2, y1 = yc + h / 2;
+  const o = 0.035;
+  const a = [x + dx + nx * o, y0, z + dz + nz * o];
+  const b2 = [x - dx + nx * o, y0, z - dz + nz * o];
+  const c2 = [x + dx + nx * o, y1, z + dz + nz * o];
+  const d = [x - dx + nx * o, y1, z - dz + nz * o];
+  pos.push(...a, ...c2, ...b2, ...b2, ...c2, ...d);
+  for (let i = 0; i < 6; i++) col.push(c.r, c.g, c.b);
+}
+
+async function addLamps(scene, data) {
+  try {
+    const gltf = await new GLTFLoader().loadAsync('assets/vendor-pack/poste_luz.glb?v=3');
+    const proto = gltf.scene;
+    proto.scale.setScalar(2.75);
+    const spots = [];
+    for (const r of data.roads) {
+      if (r.k !== 'residential' && r.k !== 'tertiary' && r.k !== 'unclassified') continue;
+      for (let i = 0; i < r.p.length - 1; i++) {
+        if (Math.random() < 0.72) continue;
+        const [x1, z1] = r.p[i], [x2, z2] = r.p[i + 1];
+        let dx = x2 - x1, dz = z2 - z1;
+        const L = Math.hypot(dx, dz) || 1;
+        dx /= L; dz /= L;
+        const side = spots.length % 2 === 0 ? 1 : -1;
+        const off = r.w / 2 + 0.9;
+        spots.push([x1 - dz * off * side, z1 + dx * off * side]);
+        if (spots.length >= 40) break;
+      }
+      if (spots.length >= 40) break;
+    }
+    for (const [x, z] of spots) {
+      const l = proto.clone(true);
+      l.position.set(x, 0, z);
+      l.rotation.y = Math.random() * Math.PI * 2;
+      l.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+      scene.add(l);
+    }
+  } catch (e) { }
 }
 
 function addColor(geo, c) {
